@@ -1,5 +1,3 @@
-// server/src/controllers/task.controller.js
-
 import Task from '../models/Task.js';
 import Employee from '../models/Employee.js';
 import Workspace from '../models/Workspace.js';
@@ -14,7 +12,7 @@ const createTask = asyncHandler(async (req, res) => {
     }
     const taskData = {
         title, description, status, priority, dueDate, assignee, team,
-        assignedToWorkspace, 
+        assignedToWorkspace,
         assignedToSubWorkspace,
         createdBy: req.user._id,
     };
@@ -31,37 +29,30 @@ const getAllTasks = asyncHandler(async (req, res) => {
     const loggedInUser = req.user;
     let query = {};
 
-    // --- THIS IS THE FIX ---
-    // If the user is an employee, we now build a more complex query.
-    if (loggedInUser.role === 'EMPLOYEE') {
+    if (loggedInUser.role === 'EMPLOYEE' || loggedInUser.role === 'MANAGER') {
         const employeeProfile = await Employee.findOne({ user: loggedInUser._id });
         if (!employeeProfile) {
             return res.status(200).json([]);
         }
 
-        // Find all workspaces the employee is a member of.
         const userWorkspaces = await Workspace.find({ members: employeeProfile._id });
         const workspaceIds = userWorkspaces.map(ws => ws._id);
 
-        // The query now fetches tasks that meet ANY of these conditions:
-        // 1. The task is directly assigned to the employee.
-        // 2. The task is assigned to a workspace they are in, AND has no specific assignee.
         query = {
             $or: [
                 { assignee: employeeProfile._id },
-                { 
+                {
                     assignedToWorkspace: { $in: workspaceIds },
-                    assignee: { $exists: false } // Only get tasks not assigned to a specific person
+                    assignee: { $exists: false }
                 }
             ]
         };
     }
-    // For Admins/Managers, the query remains empty {}, so they see all tasks.
 
     const tasks = await Task.find(query)
         .populate('assignee', 'fullName photo')
         .populate('createdBy', 'fullName photo')
-        .populate('assignedToWorkspace', 'name') // Also populate workspace name for context
+        .populate('assignedToWorkspace', 'name')
         .sort({ createdAt: -1 });
         
     res.status(200).json(tasks);
@@ -75,8 +66,10 @@ const getTasksByWorkspace = asyncHandler(async (req, res) => {
         res.status(404);
         throw new Error('Workspace not found.');
     }
-    // Security check: only members can view tasks
-    if (!workspace.members.map(m => m.toString()).includes(req.user.id)) {
+    
+    // In your original code, this was req.user.id, which could cause bugs.
+    // Standardizing to req.user._id is safer.
+    if (!workspace.members.map(m => m.toString()).includes(req.user._id.toString())) {
         res.status(403);
         throw new Error('User not authorized to view tasks in this workspace.');
     }
@@ -89,14 +82,75 @@ const getTasksByWorkspace = asyncHandler(async (req, res) => {
     res.status(200).json(tasks);
 });
 
+// @desc    Get a single task by its ID
+const getTaskById = asyncHandler(async (req, res) => {
+    const task = await Task.findById(req.params.id)
+        .populate('assignee', 'fullName photo')
+        .populate('createdBy', 'fullName photo');
 
-// Other controller functions (getTaskById, updateTask, etc.) remain the same...
-const getTaskById = asyncHandler(async (req, res) => { /* ... */ });
-const updateTask = asyncHandler(async (req, res) => { /* ... */ });
+    if (task) {
+        res.json(task);
+    } else {
+        res.status(404);
+        throw new Error('Task not found');
+    }
+});
+
+// --- NEWLY IMPLEMENTED ---
+// @desc    Update an existing task
+const updateTask = asyncHandler(async (req, res) => {
+    const task = await Task.findById(req.params.id);
+
+    if (!task) {
+        res.status(404);
+        throw new Error('Task not found');
+    }
+
+    // Authorization check: allow update if user created the task or is an admin.
+    // You can add 'MANAGER' to this logic if needed.
+    const isCreator = task.createdBy.toString() === req.user._id.toString();
+    const isAdmin = req.user.role === 'ADMIN';
+
+    if (!isCreator && !isAdmin) {
+        res.status(401);
+        throw new Error('User not authorized to update this task');
+    }
+
+    const updatedTask = await Task.findByIdAndUpdate(req.params.id, req.body, {
+        new: true,
+        runValidators: true
+    }).populate('assignee', 'fullName photo').populate('createdBy', 'fullName photo');
+
+    res.status(200).json(updatedTask);
+});
+
+// --- NEWLY IMPLEMENTED ---
+// @desc    Delete a task
+const deleteTask = asyncHandler(async (req, res) => {
+    const task = await Task.findById(req.params.id);
+
+    if (!task) {
+        res.status(404);
+        throw new Error('Task not found');
+    }
+
+    // Authorization check
+    const isCreator = task.createdBy.toString() === req.user._id.toString();
+    const isAdmin = req.user.role === 'ADMIN';
+
+    if (!isCreator && !isAdmin) {
+        res.status(401);
+        throw new Error('User not authorized to delete this task');
+    }
+
+    await task.deleteOne();
+    res.status(200).json({ message: 'Task removed successfully' });
+});
+
+
+// (The other functions can be kept or removed if not used elsewhere)
 const updateTaskStatus = asyncHandler(async (req, res) => { /* ... */ });
-const deleteTask = asyncHandler(async (req, res) => { /* ... */ });
 const getTasksByEmployeeId = asyncHandler(async (req, res) => { /* ... */ });
-
 
 export {
     createTask,

@@ -2,25 +2,20 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';
-import { ThemeProvider, createTheme, CssBaseline } from '@mui/material';
 
-// A basic theme for our application
-const theme = createTheme({
-  palette: {
-    primary: {
-      main: '#1976d2',
-    },
-    secondary: {
-      main: '#dc004e',
-    },
-  },
-});
+import { CssBaseline } from '@mui/material';
+import { ThemeContextProvider } from './theme/ThemeContext'; // Import our context provider
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <ThemeProvider theme={theme}>
-      <CssBaseline /> {/* Normalizes styles across browsers */}
+    {/* 
+      We wrap the entire application in our new ThemeContextProvider.
+      This provider will handle creating the theme (light or dark)
+      and making it available to the whole app.
+    */}
+    <ThemeContextProvider>
+      <CssBaseline />
       <App />
-    </ThemeProvider>
+    </ThemeContextProvider>
   </React.StrictMode>
 );

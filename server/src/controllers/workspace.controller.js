@@ -5,6 +5,7 @@ import Workspace from '../models/Workspace.js';
 import User from '../models/User.js';
 import Employee from '../models/Employee.js';
 
+
 // @desc    Create a new workspace
 export const createWorkspace = asyncHandler(async (req, res) => {
   const { name, description } = req.body;
@@ -37,9 +38,10 @@ export const createWorkspace = asyncHandler(async (req, res) => {
 
   if (workspace) {
     const populatedWorkspace = await Workspace.findById(workspace._id)
-      .populate('owner', 'fullName email')
-      .populate('managers', 'fullName email')
-      .populate('members', 'fullName email');
+      // --- UPDATED ---
+      .populate('owner', '_id fullName email')
+      .populate('managers', '_id fullName email')
+      .populate('members', '_id fullName email');
 
     res.status(201).json({
       success: true,
@@ -52,10 +54,12 @@ export const createWorkspace = asyncHandler(async (req, res) => {
   }
 });
 
+
 // @desc    Get all workspaces (top-level only)
 export const getAllWorkspaces = asyncHandler(async (req, res) => {
-  const workspaces = await Workspace.find({ parentWorkspace: null }) 
-    .populate('owner', 'fullName email')
+  const workspaces = await Workspace.find({ parentWorkspace: null })
+    // --- UPDATED --- 
+    .populate('owner', '_id fullName email')
     .sort({ createdAt: -1 });
 
   res.status(200).json({
@@ -65,15 +69,17 @@ export const getAllWorkspaces = asyncHandler(async (req, res) => {
   });
 });
 
+
 // @desc    Get a single workspace by ID
 export const getWorkspaceById = asyncHandler(async (req, res) => {
   const workspace = await Workspace.findById(req.params.id)
-    .populate('owner', 'fullName email profilePicture')
-    .populate('managers', 'fullName email profilePicture')
-    .populate('members', 'fullName email profilePicture')
+    // --- UPDATED ---
+    .populate('owner', '_id fullName email profilePicture')
+    .populate('managers', '_id fullName email profilePicture')
+    .populate('members', '_id fullName email profilePicture')
     .populate({
       path: 'subWorkspaces',
-      select: 'name members'
+      select: '_id name members' // Also good to be explicit here
     });
 
   if (!workspace) {
@@ -86,6 +92,7 @@ export const getWorkspaceById = asyncHandler(async (req, res) => {
     data: workspace,
   });
 });
+
 
 // @desc    Create a new sub-workspace
 export const createSubWorkspace = asyncHandler(async (req, res) => {
@@ -132,7 +139,7 @@ export const createSubWorkspace = asyncHandler(async (req, res) => {
         }
     }
 
-    const populatedSubWorkspace = await Workspace.findById(subWorkspace._id).populate('owner', 'fullName');
+    const populatedSubWorkspace = await Workspace.findById(subWorkspace._id).populate('owner', '_id fullName'); // --- UPDATED ---
     
     res.status(201).json({
         success: true,
@@ -141,10 +148,9 @@ export const createSubWorkspace = asyncHandler(async (req, res) => {
     });
 });
 
-// --- THIS FUNCTION IS MODIFIED ---
+
 // @desc    Add a member to a workspace
 export const addMemberToWorkspace = asyncHandler(async (req, res) => {
-  // We now accept 'makeManager' from the request body
   const { userId, makeManager } = req.body;
   const workspace = await Workspace.findById(req.params.workspaceId);
 
@@ -169,10 +175,8 @@ export const addMemberToWorkspace = asyncHandler(async (req, res) => {
     return;
   }
 
-  // Add member to workspace and workspace to employee profile
   workspace.members.push(userId);
   
-  // If the 'makeManager' flag is true, also add them to the managers array
   if (makeManager === true) {
       workspace.managers.addToSet(userId);
   }
@@ -186,16 +190,17 @@ export const addMemberToWorkspace = asyncHandler(async (req, res) => {
   }
 
   const updatedWorkspace = await Workspace.findById(req.params.workspaceId)
-    .populate('members', 'fullName email profilePicture');
+    // --- UPDATED ---
+    .populate('members', '_id fullName email profilePicture');
 
   res.status(200).json({
     success: true,
     message: 'Member added successfully.',
-    data: updatedWorkspace.members,
+    data: updatedWorkspace.members, // Note: Consider returning the full workspace object for consistency
   });
 });
 
-// --- THIS IS A NEW FUNCTION ---
+
 // @desc    Promote or demote a member within a workspace
 export const updateMemberRole = asyncHandler(async (req, res) => {
     const { workspaceId, memberId } = req.params;
@@ -208,13 +213,11 @@ export const updateMemberRole = asyncHandler(async (req, res) => {
         return;
     }
     
-    // Authorization: Only a manager of the workspace can change roles
     if (!workspace.managers.map(m => m.toString()).includes(req.user.id)) {
         res.status(403).json({ message: 'You are not authorized to change member roles in this workspace.' });
         return;
     }
 
-    // Business rule: The owner's role cannot be changed
     if (workspace.owner.toString() === memberId) {
         res.status(400).json({ message: 'The workspace owner\'s role cannot be changed.' });
         return;
@@ -232,9 +235,10 @@ export const updateMemberRole = asyncHandler(async (req, res) => {
     await workspace.save();
     
     const fullyPopulatedWorkspace = await Workspace.findById(workspaceId)
-        .populate('owner', 'fullName email profilePicture')
-        .populate('managers', 'fullName email profilePicture')
-        .populate('members', 'fullName email profilePicture');
+        // --- UPDATED ---
+        .populate('owner', '_id fullName email profilePicture')
+        .populate('managers', '_id fullName email profilePicture')
+        .populate('members', '_id fullName email profilePicture');
     
     res.status(200).json({
         success: true,
@@ -269,7 +273,6 @@ export const removeMemberFromWorkspace = asyncHandler(async (req, res) => {
     return;
   }
 
-  // Remove member from workspace and workspace from employee profile
   workspace.members.pull(memberId);
   workspace.managers.pull(memberId);
   await workspace.save();
@@ -281,11 +284,12 @@ export const removeMemberFromWorkspace = asyncHandler(async (req, res) => {
   }
 
   const updatedWorkspace = await Workspace.findById(workspaceId)
-    .populate('members', 'fullName email profilePicture');
+    // --- UPDATED ---
+    .populate('members', '_id fullName email profilePicture');
 
   res.status(200).json({
     success: true,
     message: 'Member removed successfully.',
-    data: updatedWorkspace.members,
+    data: updatedWorkspace.members, // Note: Consider returning the full workspace object for consistency
   });
 });

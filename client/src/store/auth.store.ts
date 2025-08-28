@@ -1,11 +1,9 @@
-// client/src/store/auth.store.ts
-
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
-import axiosClient, { setAuthToken } from '../api/axiosClient';
+import axiosClient from '../api/axiosClient';
 
 interface User {
-  id: string;
+  _id: string;
   email: string;
   fullName: string;
   role: 'ADMIN' | 'MANAGER' | 'EMPLOYEE';
@@ -14,10 +12,10 @@ interface User {
 interface AuthState {
   user: User | null;
   token: string | null;
-  _hasHydrated: boolean;
-  setHasHydrated: (hydrated: boolean) => void;
+  isHydrated: boolean; // Renamed for clarity
   login: (token: string, user: User) => void;
   logout: () => void;
+  _setHydrated: () => void; // Internal action to set hydration status
 }
 
 export const useAuthStore = create<AuthState>()(
@@ -25,45 +23,36 @@ export const useAuthStore = create<AuthState>()(
     (set) => ({
       user: null,
       token: null,
-      _hasHydrated: false,
+      isHydrated: false, // Start as not hydrated
 
-      setHasHydrated: (hydrated) => {
-        set({ _hasHydrated: hydrated });
+      _setHydrated: () => {
+        set({ isHydrated: true });
       },
 
       login: (token, user) => {
         set({ user, token });
-        setAuthToken(token); // Apply token to axios
       },
 
       logout: () => {
+        const token = useAuthStore.getState().token;
         set({ user: null, token: null });
-        setAuthToken(null); // Clear token from axios
-        axiosClient.post('/api/auth/logout').catch(() => {
-          console.error("Backend logout call failed.");
-        });
+        if (token) {
+          axiosClient.post('/auth/logout').catch((err) => {
+            console.error("Backend logout call failed, but user is logged out on client.", err);
+          });
+        }
       },
     }),
     {
       name: 'userInfo',
       storage: createJSONStorage(() => localStorage),
-      onRehydrateStorage: () => {
-        return (state) => {
-          if (state?.token) {
-            setAuthToken(state.token); // Re-apply token on hydration
-          }
-          state?.setHasHydrated(true);
-        };
-      },
       partialize: (state) => ({ user: state.user, token: state.token }),
+      // This function runs once rehydration is complete
+      onRehydrateStorage: () => (state) => {
+        if (state) {
+          state._setHydrated(); // Call the action to update the state
+        }
+      },
     }
   )
 );
-
-// *** NEW: Apply token to axios immediately on store initialization if available ***
-// This runs once when the module loads, ensuring axios is configured
-// even before React fully mounts.
-const initialToken = useAuthStore.getState().token;
-if (initialToken) {
-  setAuthToken(initialToken);
-}

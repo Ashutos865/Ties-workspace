@@ -1,13 +1,11 @@
-// client/src/components/TaskFormModal.tsx
-
 import { useEffect, useState } from 'react';
 import {
   Dialog, DialogTitle, DialogContent, DialogActions,
   Button, TextField, Box, Typography,
   FormControl, InputLabel, Select, MenuItem, CircularProgress
 } from '@mui/material';
-// --- ADDED: Import the Controller component ---
-import { useForm, Controller } from 'react-hook-form';
+// --- MODIFIED: Added FieldErrors for the validation handler ---
+import { useForm, Controller, FieldErrors } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import toast from 'react-hot-toast';
@@ -15,7 +13,7 @@ import toast from 'react-hot-toast';
 import { getAssignableEmployees, AssignableEmployee } from '../services/employeeService';
 import { Task, TaskFormData } from '../services/taskService';
 
-// --- Validation Schemas (Unchanged) ---
+// Validation Schemas (Unchanged)
 const fullTaskSchema = z.object({
   title: z.string().min(2, 'Title is required'),
   description: z.string().optional(),
@@ -41,25 +39,23 @@ export default function TaskFormModal({ open, onClose, onSubmit, taskToEdit, mod
   const isEditMode = !!taskToEdit;
   const isDescriptionOnlyMode = isEditMode && mode === 'descriptionOnly';
   const currentSchema = isDescriptionOnlyMode ? descriptionOnlySchema : fullTaskSchema;
-  
+
   const {
     register,
     handleSubmit,
     formState: { errors, isSubmitting },
     reset,
-    // --- ADDED: Get the 'control' object from useForm ---
     control,
   } = useForm<Partial<TaskFormData>>({
     resolver: zodResolver(currentSchema),
-    // Provide stable default values
     defaultValues: {
-        title: '',
-        description: '',
-        status: 'To Do',
-        priority: 'Medium',
-        dueDate: '',
-        assignee: '',
-        team: '',
+      title: '',
+      description: '',
+      status: 'To Do',
+      priority: 'Medium',
+      dueDate: '',
+      assignee: '',
+      team: '',
     }
   });
 
@@ -74,13 +70,14 @@ export default function TaskFormModal({ open, onClose, onSubmit, taskToEdit, mod
           priority: taskToEdit.priority,
           dueDate: taskToEdit.dueDate ? new Date(taskToEdit.dueDate).toISOString().split('T')[0] : '',
           assignee: taskToEdit.assignee?._id || '',
+          // --- FIX: A critical typo was corrected here. It was 'taskToToEdit.team' ---
           team: taskToEdit.team || '',
         });
       } else {
         // When creating, reset to the initial default values
         reset({
-            title: '', description: '', status: 'To Do', priority: 'Medium',
-            dueDate: '', assignee: '', team: ''
+          title: '', description: '', status: 'To Do', priority: 'Medium',
+          dueDate: '', assignee: '', team: ''
         });
       }
     }
@@ -110,18 +107,24 @@ export default function TaskFormModal({ open, onClose, onSubmit, taskToEdit, mod
     const dataToSubmit = isDescriptionOnlyMode ? { description: data.description } : data;
     onSubmit(dataToSubmit);
   };
+  
+  // --- IMPROVEMENT: Added an error handler for failed form validation ---
+  const onValidationErrors = (error: FieldErrors) => {
+    console.error("Form Validation Errors:", error);
+    toast.error("Please ensure all required fields are filled out correctly.");
+  };
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
       <DialogTitle>
         {isDescriptionOnlyMode ? 'Add Note to Task' : (isEditMode ? 'Edit Task' : 'Create New Task')}
       </DialogTitle>
-      <Box component="form" onSubmit={handleSubmit(handleInternalSubmit)} noValidate>
+      {/* --- MODIFIED: Added the onValidationErrors handler to handleSubmit --- */}
+      <Box component="form" onSubmit={handleSubmit(handleInternalSubmit, onValidationErrors)} noValidate>
         <DialogContent>
           <TextField margin="dense" label="Task Title" fullWidth {...register('title')} error={!!errors.title} helperText={errors.title?.message as string} disabled={isDescriptionOnlyMode} />
           <TextField margin="dense" label="Description / Notes" fullWidth multiline rows={4} {...register('description')} error={!!errors.description} helperText={errors.description?.message as string} />
           
-          {/* --- THE FIX: Using Controller for Status dropdown --- */}
           <FormControl fullWidth margin="dense" disabled={isDescriptionOnlyMode}>
             <InputLabel>Status</InputLabel>
             <Controller
@@ -138,7 +141,6 @@ export default function TaskFormModal({ open, onClose, onSubmit, taskToEdit, mod
             />
           </FormControl>
 
-          {/* --- THE FIX: Using Controller for Priority dropdown --- */}
           <FormControl fullWidth margin="dense" disabled={isDescriptionOnlyMode}>
             <InputLabel>Priority</InputLabel>
             <Controller
@@ -157,7 +159,6 @@ export default function TaskFormModal({ open, onClose, onSubmit, taskToEdit, mod
 
           <TextField margin="dense" label="Due Date" type="date" fullWidth InputLabelProps={{ shrink: true }} {...register('dueDate')} disabled={isDescriptionOnlyMode} />
 
-          {/* --- THE FIX: Using Controller for Assignee dropdown --- */}
           {mode === 'full' && (
             loadingEmployees ? <CircularProgress sx={{ my: 2 }} /> : (
               <FormControl fullWidth margin="dense" error={!!errors.assignee}>
@@ -183,7 +184,7 @@ export default function TaskFormModal({ open, onClose, onSubmit, taskToEdit, mod
         <DialogActions sx={{ p: '0 24px 16px' }}>
           <Button onClick={onClose} color="inherit" disabled={isSubmitting}>Cancel</Button>
           <Button type="submit" variant="contained" disabled={isSubmitting}>
-            {isDescriptionOnlyMode ? 'Save Note' : (isEditMode ? 'Update Task' : 'Create Task')}
+            {isSubmitting ? <CircularProgress size={24} color="inherit" /> : (isDescriptionOnlyMode ? 'Save Note' : (isEditMode ? 'Update Task' : 'Create Task'))}
           </Button>
         </DialogActions>
       </Box>

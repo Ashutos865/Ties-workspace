@@ -3,6 +3,7 @@ import Employee from '../models/Employee.js';
 import asyncHandler from 'express-async-handler';
 import generateToken from '../utils/generateToken.js';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken'; // --- ADD THIS LINE ---
 
 // @desc    Register a new user
 // @route   POST /api/auth/register
@@ -141,7 +142,6 @@ export const logout = asyncHandler(async (req, res) => {
   res.status(200).json({ message: 'User logged out' });
 });
 
-// --- THIS IS THE NEW FUNCTION ---
 // @desc    Get all users
 // @route   GET /api/auth/users
 // @access  Private/Admin
@@ -149,3 +149,42 @@ export const getAllUsers = asyncHandler(async (req, res) => {
   const users = await User.find({}).select('-passwordHash');
   res.json(users);
 });
+
+
+// --- AUTHENTICATION MIDDLEWARE ---
+
+// This is your existing protect middleware. No changes needed.
+export const protect = asyncHandler(async (req, res, next) => {
+  let token;
+  if (req.headers.authorization && req.headers.authorization.startsWith('Bearer')) {
+    try {
+      token = req.headers.authorization.split(' ')[1];
+      const decoded = jwt.verify(token, process.env.JWT_SECRET);
+      req.user = await User.findById(decoded.id).select('-passwordHash');
+      if (!req.user) {
+          res.status(401);
+          throw new Error('Not authorized, user not found');
+      }
+      next();
+    } catch (error) {
+      console.error(error);
+      res.status(401);
+      throw new Error('Not authorized, token failed');
+    }
+  }
+  if (!token) {
+    res.status(401);
+    throw new Error('Not authorized, no token');
+  }
+});
+
+// --- THIS IS THE NEW ADMIN MIDDLEWARE ---
+// This function checks if the logged-in user has the 'ADMIN' role.
+export const admin = (req, res, next) => {
+  if (req.user && req.user.role === 'ADMIN') {
+    next();
+  } else {
+    res.status(403); // Use 403 Forbidden for role-based errors
+    throw new Error('Not authorized as an admin');
+  }
+};

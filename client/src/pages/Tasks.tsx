@@ -1,5 +1,3 @@
-// client/src/pages/TasksPage.tsx
-
 import { useState, useEffect } from 'react';
 import {
   Box,
@@ -8,14 +6,18 @@ import {
   Alert,
   Button,
   Dialog,
-  DialogActions, DialogContent, DialogContentText, DialogTitle
+  DialogActions, DialogContent, DialogContentText, DialogTitle,
+  ToggleButtonGroup, ToggleButton
 } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import ViewListIcon from '@mui/icons-material/ViewList';
+import ViewModuleIcon from '@mui/icons-material/ViewModule';
 import toast from 'react-hot-toast';
 
 import TaskFormModal from '../components/TaskFormModal';
 import TaskBoard from '../components/TaskBoard';
-// --- This import will now work correctly ---
+import TaskTable from '../components/TaskTable'; 
+
 import { getTasks, createTask, updateTask, deleteTask, updateTaskStatus } from '../services/taskService';
 import { Task, TaskFormData } from '../services/taskService';
 import { useAuthStore } from '../store/auth.store';
@@ -24,16 +26,24 @@ export default function TasksPage() {
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
-
+  const [viewMode, setViewMode] = useState<'board' | 'table'>('board');
   const [isModalOpen, setModalOpen] = useState(false);
   const [taskToEdit, setTaskToEdit] = useState<Task | null>(null);
   const [editMode, setEditMode] = useState<'full' | 'descriptionOnly'>('full');
-
   const [isConfirmOpen, setConfirmOpen] = useState(false);
   const [taskToDeleteId, setTaskToDeleteId] = useState<string | null>(null);
-
   const { user } = useAuthStore();
   const isManagerOrAdmin = user?.role === 'ADMIN' || user?.role === 'MANAGER';
+
+  // --- THE FIX: 'event' is now '_event' to remove the warning ---
+  const handleViewChange = (
+    _event: React.MouseEvent<HTMLElement>,
+    newViewMode: 'board' | 'table' | null,
+  ) => {
+    if (newViewMode !== null) {
+      setViewMode(newViewMode);
+    }
+  };
 
   const fetchTasks = async () => {
     try {
@@ -119,7 +129,6 @@ export default function TasksPage() {
     const originalTasks = [...tasks];
     setTasks(prevTasks => prevTasks.map(task => task._id === taskId ? { ...task, status: newStatus } : task));
     try {
-      // --- THE FIX: Using the correct function ---
       const updatedTaskFromServer = await updateTaskStatus(taskId, newStatus);
       setTasks(prevTasks => prevTasks.map(task => task._id === updatedTaskFromServer._id ? updatedTaskFromServer : task));
       toast.success('Task status updated!');
@@ -141,15 +150,25 @@ export default function TasksPage() {
       );
     }
     
-    return (
-      <TaskBoard 
-        tasks={tasks} 
-        onDragEnd={handleTaskStatusChange} 
-        onEditTask={isManagerOrAdmin ? handleOpenEditModal : undefined} 
-        onDeleteTask={isManagerOrAdmin ? handleOpenConfirm : undefined}
-        onEditDescription={!isManagerOrAdmin ? handleOpenDescriptionModal : undefined}
-      />
-    );
+    if (viewMode === 'board') {
+      return (
+        <TaskBoard 
+          tasks={tasks} 
+          onDragEnd={handleTaskStatusChange} 
+          onEditTask={isManagerOrAdmin ? handleOpenEditModal : undefined} 
+          onDeleteTask={isManagerOrAdmin ? handleOpenConfirm : undefined}
+          onEditDescription={!isManagerOrAdmin ? handleOpenDescriptionModal : undefined}
+        />
+      );
+    } else {
+      return (
+        <TaskTable 
+          tasks={tasks} 
+          onEdit={isManagerOrAdmin ? handleOpenEditModal : handleOpenDescriptionModal} 
+          onDelete={isManagerOrAdmin ? handleOpenConfirm : () => { toast.error("You are not authorized to delete tasks."); }}
+        />
+      );
+    }
   };
 
   return (
@@ -158,11 +177,26 @@ export default function TasksPage() {
         <Typography variant="h4" component="h1" sx={{ fontWeight: 'bold' }}>
           {isManagerOrAdmin ? 'Task Management' : 'My Assigned Tasks'}
         </Typography>
-        {isManagerOrAdmin && (
-          <Button variant="contained" startIcon={<AddIcon />} onClick={handleOpenCreateModal}>
-            Add Task
-          </Button>
-        )}
+        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center' }}>
+          <ToggleButtonGroup
+            value={viewMode}
+            exclusive
+            onChange={handleViewChange}
+            aria-label="task view mode"
+          >
+            <ToggleButton value="board" aria-label="board view">
+              <ViewListIcon />
+            </ToggleButton>
+            <ToggleButton value="table" aria-label="table view">
+              <ViewModuleIcon />
+            </ToggleButton>
+          </ToggleButtonGroup>
+          {isManagerOrAdmin && (
+            <Button variant="contained" startIcon={<AddIcon />} onClick={handleOpenCreateModal}>
+              Add Task
+            </Button>
+          )}
+        </Box>
       </Box>
 
       {renderContent()}
